@@ -1,0 +1,5 @@
+build*/
+assets/
+mgs-recomp
+.DS_Store
+.idea/
