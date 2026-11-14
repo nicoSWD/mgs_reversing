@@ -1,9 +1,5 @@
 build*/
-generated/
-extracted/
 assets/
-shots/
-debug/
-psxrecomp-mgs
+mgs-recomp
 .DS_Store
 .idea/

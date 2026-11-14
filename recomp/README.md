@@ -1,116 +1,87 @@
-# psx-recomp
+# mgs-recomp
 
-A static recompiler and runtime for PlayStation 1 games. The game's MIPS R3000A code is translated ahead of
-time into C, compiled with a normal compiler and linked against a runtime that implements the PlayStation's
-hardware and kernel. There is no CPU emulator in the main path: the game runs as a native program.
+**Metal Gear Solid: Integral (disc 1) as a native program**, with no emulator. The game's main executable is
+statically recompiled to C with [psx-recomp](https://github.com/nicoSWD/psx-recomp) and linked against its runtime;
+everything else is read from your own copy of the disc.
 
-The first target is **Metal Gear Solid: Integral** (disc 1, `SLPM-86247`).
+![status](https://img.shields.io/badge/status-playable-brightgreen) ![platform](https://img.shields.io/badge/tested%20on-macOS%20arm64-lightgrey) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**No game data is included.** You need your own copy of the disc. The build reads the main executable from
-your disc image and the running program reads everything else from it.
+This repository holds only the game-specific part (about 20 lines of glue). **No game data is included.**
 
-## Status
+## What works
 
-| Area | State |
-|---|---|
-| Recompiler (PS-X EXE -> C: functions, jump tables, delay and load-delay slots) | working: 2,559 functions of the main executable |
-| Interpreter fallback for code the recompiler cannot see (overlays loaded from disc) | working |
-| Kernel (events, interrupts, threads with real TCB tables, memory-card service) | working, high level (no BIOS ROM needed) |
-| GPU (software rasterizer: flat/Gouraud/textured polygons, lines, rectangles, VRAM transfers) | working |
-| GTE (geometry coprocessor) | implemented from the public documentation, lightly tested |
-| CD-ROM controller, DMA, root counters, interrupts | working |
-| SPU (24 ADPCM voices, ADSR, IRQ used as a stream clock) with audio output | working, no reverb yet |
-| Controller (DualShock model: digital/analog/config modes, vibration; keyboard and gamepads such as the PS5 DualSense) | working |
-| MDEC (movie decoder) | implemented, untested |
-| Gameplay, save states, memory cards, discs 2 and 3 | gameplay runs; no memory cards (the game reports "no card"), no save states, discs 2 and 3 not tried |
+The Konami logo, the opening cinematic (3D scenes, the red and green night-vision looks, subtitles, sound), the
+title screen and menus, and a new game into the first area, at 60 fps with sound. A 300,000 frame run with random
+button presses finished without a crash or a hang.
 
-What you get today: the Konami logo, the opening cinematic, the title screen and menus, and a new game that
-plays into the first area, at 60 fps with sound. A 300,000 frame run with random button presses finished
-without a crash or a hang.
+Input: keyboard or any gamepad. A PS5 DualSense is detected and mapped as a PlayStation pad; the game sees a
+DualShock, so the sticks and vibration pass through once the game switches to analog mode.
 
-## Building
+**Not done:** memory cards (the game says "no card", so no saving), save states, discs 2 and 3, reverb,
+Linux (the runtime is built on Linux in CI, this port is not tested there), and everything past the first area is
+untested.
 
-Needs python 3, cmake, ninja, a C/C++ compiler (clang) and network access once (SDL3 is fetched by CMake).
-Tested on macOS (Apple Silicon).
+## Build and run
 
-```
+You need your own copy of **disc 1 of Metal Gear Solid: Integral (Japan, SLPM-86247)**, as a raw 2352-byte sector
+`.bin` with a `.cue` (the usual dump format). Tools: CMake 3.24+, Ninja, a C/C++ compiler, Python 3 and network
+access once (the recompiler and SDL3 are fetched).
+
+```sh
 mkdir -p assets/image
-cp /path/to/your/disc1.bin assets/image/disc.bin
+cp /path/to/disc1.bin assets/image/disc.bin
 printf 'FILE "disc.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' > assets/image/disc.cue
 ./build.sh
-./psxrecomp-mgs
+./mgs-recomp
 ```
 
-`build.sh` extracts the executable from the disc (`tools/discfs.py`), recompiles it (`tools/psxrecomp.py`,
-output in `generated/`), then builds the runtime and the recompiled code. The recompiler refuses nothing, but the
-runtime refuses a disc whose executable is not the one the code was generated from.
+The build extracts `MGS\SLPM_862.47` from the disc, recompiles it (about 20 s) and compiles the result (about 40 s
+on Apple Silicon). The program refuses to run if the disc's executable is not the one the code was generated from.
 
-## Running
+### Controls
 
-```
-./psxrecomp-mgs [--cue FILE] [--turbo] [--headless] [--frames N]
-                [--screenshot F1,F2,... PREFIX] [--press BUTTON@FRAME[+LEN],...] [--log cats]
-```
+| | Keyboard | Gamepad |
+|---|---|---|
+| D-pad | arrows | d-pad (left stick too, in digital mode) |
+| Cross / circle / square / triangle | Z / X / A / S | the same buttons |
+| L1 / R1, L2 / R2 | Q / W, E / R | shoulders, triggers |
+| START / SELECT | Enter / Backspace | Options / Create or touchpad |
+| Turbo, quit | Tab, Esc | |
 
-Keys: arrows = d-pad, Z cross, X circle, A square, S triangle, Q/W = L1/R1, E/R = L2/R2, Enter = start,
-Backspace = select, Tab = turbo, Esc = quit.
+In the menus: START on the title screen, circle to confirm. The memory card prompt defaults to NO; press left and
+then circle to continue without a card.
 
-Gamepads (SDL3 game controller API, hot-pluggable, also works while the window is not focused): a PS5
-DualSense or any other supported pad maps as a PlayStation controller would: cross, circle, square, triangle,
-L1/R1, L2/R2 (triggers), L3/R3 (stick clicks), d-pad, Options = START, Create or the touchpad = SELECT. The
-game sees a DualShock: it starts in digital mode, and when the game switches it to analog mode the sticks are
-passed through and vibration requests drive the pad's rumble motors. While the game is in digital mode the
-left stick acts as the d-pad.
+## Development
 
-In MGS: START on the title opens the menu, circle confirms, the memory card prompt defaults to "NO" (press left,
-then circle, to continue without a card).
+`./mgs-recomp --help` lists the options (`--turbo --headless --frames N --screenshot ... --press START@700+8 ...`).
+[psx-recomp's debugging guide](https://github.com/nicoSWD/psx-recomp/blob/main/docs/DEBUGGING.md) explains the
+logging and tracing tools.
 
-`--screenshot` writes PNG files of chosen frames and prints how many pixels were lit; `--press` scripts button
-presses (`START@700+8`); `--log` takes a comma list of `bios,irq,cd,gpu,dma,pad,all` (`gpu` logs every command, `bios` every thread
-switch) and every line carries the frame number; with `--log-from N` the categories are only on for two frames
-starting at frame N.
+`tests/smoke_test.sh` plays the opening and the menus headless and compares four pixel counts, so a change that
+alters the game's behaviour shows up. To develop the framework and the port together:
 
-## How it works
-
-```
-tools/psxrecomp.py        PS-X EXE -> C. A function is the set of blocks reachable without following jal.
-                          Every block leader gets a C label, branches are gotos, delay slots are inlined.
-                          `jr rX` that is not a return is a jump table: the analysis recovers its
-                          targets (lui/lw patterns, or a base kept in a saved register plus the sltiu bound)
-                          and emits a switch; it warns about indirect jumps it could not resolve, and those
-                          leave the function through the runtime's dispatcher, which is only safe for tail
-                          calls.
-runtime/include/psxrt.h   the ABI of the generated code: CPU state, inline memory access, hooks
-runtime/src/core.cpp      coprocessor 0, scheduler, interrupt delivery, dispatcher and the interpreter
-runtime/src/bios.cpp      high-level kernel: A0/B0/C0 calls, events, exceptions, threads
-runtime/src/hw.cpp        I/O bus, root counters, DMA
-runtime/src/gpu.cpp gte.cpp cdrom.cpp spu.cpp mdec.cpp sio.cpp host.cpp
-games/mgs/                per-game glue: recompiler hooks (hooks.py) and runtime overrides (game.cpp)
+```sh
+PSXRECOMP_DIR=/path/to/psx-recomp ./build.sh
 ```
 
-Design notes that matter when adding a game:
+What is specific to this game, in `game/`:
 
-* Recompiled code keeps its call stack on the host stack, so every guest thread (`OpenTh`) gets a host stack
-  of its own and `ChangeTh` / the return from an interrupt switch between them with `swapcontext`. The
-  kernel's thread tables live in guest RAM where games look for them (some read and write the TCBs).
-* Interrupts are delivered at block boundaries by the scheduler. Code that is not recompiled (overlays, code
-  copied to RAM at run time) is interpreted, so nothing has to be known in advance.
-* Games hook functions per address in `games/<game>/hooks.py` (emitted into the generated code) and
-  `rt_override` (also applies to interpreted code).
+* `hooks.py`: the executable's `SetConf` (libapi) is replaced by the runtime's, because the runtime owns the kernel
+  tables in guest RAM.
+* `game.cpp`: the window title, the executable's path on the disc, and the same replacement for when that code is
+  reached through the interpreter.
 
-## Debugging aids
+Things learned along the way that are worth knowing if something looks wrong: the sound driver uses the SPU's IRQ
+address as a clock and the opening demo is slaved to it; the game's `libpad` probes for a DualShock and loops if the
+controller does not answer like one; the red bars in the opening are the game's own night-vision overlay.
 
-`cmake -DPSX_TRACE=ON` records the functions entered (ring buffer plus first-entry order); `kill -TERM` dumps
-them, the interrupt registers and guest RAM to `/tmp/psx_ram.bin`. `tools/symbolize.py MAP` annotates addresses
-using a linker map. `PSX_DUMP_RAM=file` dumps RAM at exit when `--frames` is used. Environment variables for
-tracing: `PSX_WATCH=addr,addr` prints a line with the frame number, return address and `a0` whenever one of
-those functions is entered, `PSX_TRACE_RANGE=from,to` prints every function and interpreted instruction between
-two frames, `PSX_TRACE_DUMP=1` dumps the ring at the `--frames` exit (all of these need the `PSX_TRACE` build).
-`PSX_VRAM_SHOTS=1` writes the whole 1024x512 VRAM next to each `--screenshot`, `PSX_REDSCAN=prefix` saves every
-frame that has a mostly red row.
+## Related
 
-## Licence
+* [psx-recomp](https://github.com/nicoSWD/psx-recomp): the recompiler and runtime.
+* [mgs_reversing](https://github.com/FoxdieTeam/mgs_reversing): the decompilation project this port draws its
+  symbols from. The executable recompiled here is byte-identical to what that project builds.
 
-MIT, see `LICENSE`. This is an independent implementation written from public PlayStation hardware
-documentation. It contains no code from the original console, its BIOS, or any game. PlayStation is a
-trademark of Sony Interactive Entertainment; this project is not affiliated with it or with Konami.
+## Legal
+
+MIT licensed. Not affiliated with or endorsed by Konami or Sony. You must own the game; the generated code is
+derived from your copy, so do not distribute it. Developed with AI assistance (Claude Code).
